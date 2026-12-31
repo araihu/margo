@@ -9,15 +9,6 @@ import (
 	"github.com/yuin/goldmark/ast"
 )
 
-func mediaViewerRequirement() (HTMLRequirement, error) {
-	asset, err := EmbeddedAsset("media-viewer.js")
-	return HTMLRequirement{
-		ID: "margo.media-viewer", Kind: HTMLScript,
-		LocalURL:  "/margo-assets/media-viewer.js",
-		LoadAfter: []string{"margo.document.styles"}, Inline: asset,
-	}, err
-}
-
 func (r markdownRenderer) renderImageViewer(image *ast.Image) error {
 	ordinal := r.runtimeTaskOrdinals["image"]
 	r.runtimeTaskOrdinals["image"] = ordinal + 1

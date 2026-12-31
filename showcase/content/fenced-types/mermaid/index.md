@@ -26,8 +26,10 @@ Use `Ctrl` + wheel over a diagram to zoom around the pointer. Without `Ctrl`,
 the wheel scrolls normally. Focus the diagram and use `+` / `-` to zoom, `0`
 or `Home` to fit, and arrow keys to pan. You can also drag with the left or
 middle mouse button, or swipe on a touch screen after zooming.
-Each diagram keeps its own view. Page scrolling
-and browser zoom remain available outside the diagram.
+In the expanded view, pinch or double-tap to zoom. Tap once to hide or show
+the controls and drag down when fitted to return to the article. Each diagram
+keeps its own zoom and position when you switch themes. Page scrolling and
+browser zoom remain available outside the diagram.
 
 The complete source remains available to assistive technology. Without
 JavaScript, the source disclosure remains available. Printed pages and PDF

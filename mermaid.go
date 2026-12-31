@@ -79,7 +79,7 @@ func mermaidBrowserCapabilities() ([]string, error) {
 		bundleDigest := sha256.Sum256(bundle)
 		// Use Goshtoso's actual Help component and native tooltip helpers.
 		// These requirement identities also merge with chart-control runtimes.
-		var helpCapabilities []string
+		var viewerCapabilities []string
 		for _, dependency := range []struct {
 			role  goshtosoassets.RuntimeAssetRole
 			id    string
@@ -110,7 +110,7 @@ func mermaidBrowserCapabilities() ([]string, error) {
 					mermaidBrowserCapabilityCache.err = err
 					return
 				}
-				helpCapabilities = append(helpCapabilities, capability)
+				viewerCapabilities = append(viewerCapabilities, capability)
 				break
 			}
 			if !found {
@@ -129,15 +129,18 @@ func mermaidBrowserCapabilities() ([]string, error) {
 			return
 		}
 		executor := []byte(mermaidBrowserExecutor)
-		viewer, err := mediaViewerRequirement()
+		viewerRequirements, err := mediaViewerRequirements()
 		if err != nil {
 			mermaidBrowserCapabilityCache.err = err
 			return
 		}
-		viewerCapability, err := HTMLRequirementCapability(viewer)
-		if err != nil {
-			mermaidBrowserCapabilityCache.err = err
-			return
+		for _, requirement := range viewerRequirements {
+			capability, err := HTMLRequirementCapability(requirement)
+			if err != nil {
+				mermaidBrowserCapabilityCache.err = err
+				return
+			}
+			viewerCapabilities = append(viewerCapabilities, capability)
 		}
 		executorDigest := sha256.Sum256(executor)
 		runtimeCapability, err := HTMLRequirementCapability(HTMLRequirement{
@@ -167,7 +170,7 @@ func mermaidBrowserCapabilities() ([]string, error) {
 			mermaidBrowserCapabilityCache.err = err
 			return
 		}
-		mermaidBrowserCapabilityCache.capabilities = append(helpCapabilities, viewerCapability, runtimeCapability, coordinatorCapability, executorCapability)
+		mermaidBrowserCapabilityCache.capabilities = append(viewerCapabilities, runtimeCapability, coordinatorCapability, executorCapability)
 	})
 	return append([]string(nil), mermaidBrowserCapabilityCache.capabilities...), mermaidBrowserCapabilityCache.err
 }
@@ -262,7 +265,9 @@ var mermaidBrowserExecutor = `(() => {
     return values.slice(1).every(Boolean) ? values.join("|") : "";
   }
 
+  let revision = 0;
   const execute = async () => {
+    const current = ++revision;
     if (document.readyState === "loading") {
       await new Promise((resolve) => document.addEventListener("DOMContentLoaded", resolve, {once: true}));
     }
@@ -277,7 +282,9 @@ var mermaidBrowserExecutor = `(() => {
     const mermaidConfiguration = margoMermaidConfiguration();
     const outputs = [];
     for (let index = 0; index < nodes.length; index += 1) {
+      if (current !== revision) return outputs;
       const node = nodes[index];
+      if (!node.isConnected) continue;
       const sourceNode = node.querySelector(".margo-mermaid__source code");
       const target = node.querySelector(".margo-mermaid__canvas");
       if (!sourceNode || !target) throw new Error("malformed Mermaid runtime marker");
@@ -293,21 +300,31 @@ var mermaidBrowserExecutor = `(() => {
         deterministicIds: true,
         deterministicIDSeed: "margo-html-" + index
       });
-      const rendered = await engine.render("margo-html-" + index, sourceNode.textContent);
-      if (!rendered || typeof rendered.svg !== "string" || rendered.svg.length === 0) throw new Error("Mermaid returned no SVG");
-      const position = window.margoMediaViewer.position(node);
-      target.innerHTML = rendered.svg;
-      const svg = target.querySelector("svg");
-      if (svg) {
-        materializeTreeViewIcons(svg);
-        svg.setAttribute("aria-hidden", "true");
-        svg.setAttribute("focusable", "false");
+      // Mermaid removes an existing SVG with the render ID before drawing.
+      // Keep the live viewport intact until the replacement is ready.
+      const id = "margo-html-" + index + "-" + current;
+      let rendered;
+      try {
+        rendered = await engine.render(id, sourceNode.textContent);
+      } catch (error) {
+        if (current !== revision || !node.isConnected) continue;
+        throw error;
       }
+      if (current !== revision || !node.isConnected || !node.contains(target)) continue;
+      if (!rendered || typeof rendered.svg !== "string" || rendered.svg.length === 0) throw new Error("Mermaid returned no SVG");
+      const fragment = document.createElement("template");
+      fragment.innerHTML = rendered.svg;
+      const svg = fragment.content.querySelector("svg");
+      if (!svg) throw new Error("Mermaid returned no SVG element");
+      materializeTreeViewIcons(svg);
+      svg.setAttribute("aria-hidden", "true");
+      svg.setAttribute("focusable", "false");
+      if (node.closest(".margo-deck") || !window.margoMediaViewer) target.replaceChildren(svg);
+      else await window.margoMediaViewer.attach(node, svg);
       const fallback = node.querySelector(".margo-mermaid__source");
       if (fallback) fallback.hidden = true;
       node.dataset.margoRuntimeStatus = "succeeded";
-      outputs.push(svg ? svg.outerHTML : rendered.svg);
-      if (svg) window.margoMediaViewer.attach(node, svg, position);
+      outputs.push(svg.outerHTML);
     }
     return outputs;
   };

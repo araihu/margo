@@ -58,8 +58,7 @@ const componentDocShellScrollSpy = `(function () {
   var mermaidLoadPromise;
   var mermaidRunnerLoadPromise;
   var coordinatorLoadPromise;
-  var mathLoads = new Map();
-  var mediaViewerLoadPromise;
+  var assetLoads = new Map();
   var mermaidRenderQueue = Promise.resolve();
   var shellAssetBase = document.currentScript && document.currentScript.src
     ? new URL("../", document.currentScript.src)
@@ -296,28 +295,28 @@ const componentDocShellScrollSpy = `(function () {
     );
   }
 
-  function loadMathAsset(id, url, stylesheet) {
-    if (mathLoads.has(id)) return mathLoads.get(id);
+  function loadRequirement(id, url, stylesheet) {
+    if (assetLoads.has(id)) return assetLoads.get(id);
     if (document.querySelector('[data-margo-requirement="' + id + '"]')) return Promise.resolve();
     var promise = new Promise(function (resolve, reject) {
       var node = document.createElement(stylesheet ? "link" : "script");
       node.setAttribute("data-margo-requirement", id);
       if (stylesheet) { node.rel = "stylesheet"; node.href = url; } else { node.src = url; }
       node.onload = resolve;
-      node.onerror = function () { node.remove(); mathLoads.delete(id); reject(new Error("Math dependency unavailable: " + id)); };
+      node.onerror = function () { node.remove(); assetLoads.delete(id); reject(new Error("Dependency unavailable: " + id)); };
       document.head.appendChild(node);
     });
-    mathLoads.set(id, promise);
+    assetLoads.set(id, promise);
     return promise;
   }
 
   async function renderMathAfterSwap() {
     var nodes = document.querySelectorAll('[data-margo-runtime-task="math"]');
     if (!nodes.length || Array.prototype.every.call(nodes, function (node) { return node.dataset.margoRuntimeStatus === "succeeded"; })) return;
-    await loadMathAsset("margo.math.styles", new URL("math.css", shellAssetBase).toString(), true);
-    if (!window.margoRuntimeCoordinator) await loadMathAsset("margo.runtime.coordinator", coordinatorURL, false);
-    if (!window.katex) await loadMathAsset("margo.math.engine", mathEngineURL, false);
-    if (!window.margoRunMath) await loadMathAsset("margo.math.execute", new URL("math-run.js", shellAssetBase).toString(), false);
+    await loadRequirement("margo.math.styles", new URL("math.css", shellAssetBase).toString(), true);
+    if (!window.margoRuntimeCoordinator) await loadRequirement("margo.runtime.coordinator", coordinatorURL, false);
+    if (!window.katex) await loadRequirement("margo.math.engine", mathEngineURL, false);
+    if (!window.margoRunMath) await loadRequirement("margo.math.execute", new URL("math-run.js", shellAssetBase).toString(), false);
     if (window.margoRuntimeReady) { try { await window.margoRuntimeReady; } catch (_) {} }
     await window.margoRunMath();
   }
@@ -325,13 +324,8 @@ const componentDocShellScrollSpy = `(function () {
   async function renderMermaidAfterSwap() {
     if (document.querySelector('[data-margo-image-viewer], [data-margo-runtime-task="mermaid"]')) {
       if (!window.margoMediaViewer) {
-        if (!mediaViewerLoadPromise) {
-          mediaViewerLoadPromise = loadScript(mediaViewerURL).catch(function (error) {
-            mediaViewerLoadPromise = null;
-            throw error;
-          });
-        }
-        await mediaViewerLoadPromise;
+        await loadRequirement("margo.media-viewer.styles", new URL("media-viewer.css", shellAssetBase).toString(), true);
+        await loadRequirement("margo.media-viewer", mediaViewerURL, false);
       }
       window.margoMediaViewer.initialize();
     }

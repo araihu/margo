@@ -247,6 +247,7 @@ test("@mermaid-viewer preserves presentation geometry", async ({page}) => {
   await expect(page.locator(".margo-mermaid__canvas svg")).toBeVisible();
   await expect(page.locator(".margo-mermaid__controls")).toHaveCount(0);
   await expect(page.locator(".margo-mermaid__stage")).toHaveCount(0);
+  expect(await page.evaluate(() => typeof window.margoMediaViewer)).toBe("undefined");
   expect(await page.evaluate(() => globalThis.margoValidateDeckScreen())).toBe(true);
 });
 
@@ -361,9 +362,11 @@ test("@mermaid-viewer double-click expands fitted and zoomed diagrams and restor
     await expect(page.getByRole("dialog")).toBeVisible();
     await expect(zoomText(page)).toHaveText("100%");
     await zoomIn(page, 1);
+    // Goshtoso toggles fit on an expanded double-click, keeping the same dialog.
+    await expect(zoomText(page)).toHaveText("125%");
     await canvas(page).dblclick();
     await expect(page.getByRole("dialog")).toHaveCount(1);
-    await expect(zoomText(page)).toHaveText("125%");
+    await expect(zoomText(page)).toHaveText("100%");
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(canvas(page)).toBeFocused();
@@ -596,4 +599,43 @@ test("@mermaid-viewer expanded touch pinch zooms the diagram without zooming the
   await expect(page.getByRole("dialog")).toBeHidden();
   await expect(zoomText(page)).toHaveText("100%");
   await context.close();
+});
+
+test("@mermaid-viewer a late render cannot replace a newer diagram or reset the reader's view", async ({page}) => {
+  await open(page);
+  await zoomIn(page, 4);
+  const view = canvas(page);
+  await view.evaluate(async el => {
+    el.scrollTo(60, 90);
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  });
+  const current = await view.locator("svg").elementHandle();
+  await page.evaluate(async () => {
+    const svg = document.querySelector("gs-media-viewport svg").cloneNode(true);
+    const render = marker => {
+      svg.dataset.revision = marker;
+      return {svg: svg.outerHTML};
+    };
+    let started;
+    const pending = new Promise(resolve => { started = resolve; });
+    let first = true;
+    window.mermaid.render = async () => {
+      if (!first) return render("new");
+      first = false;
+      return new Promise(resolve => {
+        window.finishOldRender = () => resolve(render("old"));
+        started();
+      });
+    };
+    window.oldRender = window.margoRunMermaid();
+    await pending;
+  });
+  expect(await current.evaluate(el => el.isConnected)).toBe(true);
+  await page.evaluate(() => window.margoRunMermaid());
+  await expect(view.locator("svg")).toHaveAttribute("data-revision", "new");
+  await page.evaluate(() => { window.finishOldRender(); return window.oldRender; });
+  await expect(view.locator("svg")).toHaveAttribute("data-revision", "new");
+  await expect(zoomText(page)).toHaveText("244%");
+  expect(await view.evaluate(el => [el.scrollLeft, el.scrollTop])).toEqual([60, 90]);
+  await expect(figure(page).locator("gs-media-viewer")).toHaveCount(1);
 });

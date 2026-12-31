@@ -79,7 +79,8 @@ to the fitted view. Drag a zoomed image with the primary or middle mouse button,
 or select **Expand** on a touch screen to pinch with two fingers and pan the
 zoomed image with one finger. Pinch and buttons share one zoom state. In the
 article, gestures keep normal browser scrolling and page zoom; rapid taps on
-the controls change only the image. Touch double taps do not expand it.
+the controls change only the image. In the expanded view, tap to hide or show controls,
+double-tap to zoom or fit, and drag down from the fitted view to close.
 On a small or highly zoomed screen, the caption and controls have their own
 scroll area so the image keeps a usable viewing area and Close remains available.
 Focus its image area to use `+`/`-`, `0`/`Home` to fit, and

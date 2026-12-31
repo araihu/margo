@@ -504,7 +504,7 @@ Only standalone Markdown images with a title (rendered as a caption) become
 viewers. Leave off the title for static images; inline images, logos without
 captions and linked thumbnails keep their usual behavior. The default is off.
 
-The viewer shares Mermaid's zoom, pointer/touch pan, expanded view and
+Images and Mermaid diagrams share Goshtoso's zoom, pan, expanded view and
 fullscreen controls. **Actual size** displays the image at its native pixel
 dimensions; the percentage is relative to **Fit image**. Focus the image area
 to use `+`/`-`, `0` or `Home` to fit, and arrow keys to pan a zoomed image.
@@ -515,8 +515,9 @@ On touch screens, use **Expand** to explore an image: pinch with two fingers
 to zoom and drag with one finger to pan a zoomed image. Pinch and the buttons
 share the same zoom state. In the article, gestures retain the browser's
 normal scrolling and page zoom. Rapid taps on viewer controls affect only
-the image, and touch double taps do not open an expanded view. The same
-gesture behavior applies to Mermaid diagrams.
+the image. In the expanded view, tap to hide or show controls and double-tap
+to zoom in or fit the image. Drag down from the fitted view to close it.
+The same gestures work on Mermaid diagrams.
 The expanded view fits the visible screen even when the page is already zoomed.
 When space is limited, the caption and controls scroll separately from the image;
 the close button remains available.
