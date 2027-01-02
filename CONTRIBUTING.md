@@ -56,16 +56,28 @@ document the compatibility boundary and update the relevant version pin.
 
 ## Goshtoso compatibility
 
-Margo uses Goshtoso v0.4.6 (HTMX 4 and Alpine.js 3.17.2) with App Shells
+Margo uses Goshtoso `v0.6.6` (HTMX 4 and Alpine.js 3.17.2) with App Shells
 `v0.1.9`, which supplies the compatible documentation-shell navigation runtime. The older App Shells v0.1.8 release
 still uses HTMX 2 events. Upgrade these dependencies together. Margo listeners
 use colon-separated HTMX events, request context in `detail.ctx`, and settle
 tasks in `detail.task`; standalone documents still work without HTMX.
 
-The root `go.mod` selects templ v0.3.1100 for both the runtime and generator.
+The root `go.mod` selects templ v0.3.1118 for both the runtime and generator.
 Regenerate Margo templates with
 `GOWORK=off go run github.com/a-h/templ/cmd/templ generate`. Application consumers
 should upgrade their compiler and runtime together and regenerate their own templates.
+
+Markdown images and Mermaid share the optional Goshtoso `MediaViewer` and its
+`MediaViewport` and `MediaControls`. Margo ships one empty viewer template
+with the runtime, then moves each loaded image or rendered SVG into a separate
+instance. The document stylesheet for the viewer keeps the article toolbar,
+print layout and fullscreen fallback. Use `HTMLAssetHandler` or the generated
+local assets when serving these files. Each includes the matching Goshtoso
+resources from the pinned module.
+
+Run both `image-viewer.spec.mjs` and `mermaid-viewer.spec.mjs` when changing
+the media integration or upgrading Goshtoso. Verify the standalone document,
+local assets and navigation from a page without a viewer.
 
 Typed docs restore history through `#main-content` and update family navigation,
 sidebar controls, and the TOC out of band. Keep the sidebar container stable for

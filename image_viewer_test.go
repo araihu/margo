@@ -1,7 +1,10 @@
 package margo
 
 import (
+	"bytes"
 	"context"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 )
@@ -62,6 +65,11 @@ func TestImageViewerOptInAndStaticTargets(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			result := mustRenderSource(t, tc.source, WithRenderTarget(tc.target))
+			for _, req := range result.projectedHTMLRequirements().List() {
+				if strings.HasPrefix(req.ID, "margo.media-viewer") {
+					t.Fatalf("static projection loads %s", req.ID)
+				}
+			}
 			markup := renderComponent(t, result.Content())
 			if strings.Contains(markup, "data-margo-image-viewer") || !strings.Contains(markup, `<img src="dashboard.png" alt="Details"`) {
 				t.Fatalf("expected a static image: %s", markup)
@@ -91,13 +99,22 @@ func TestImageViewerMetadataValidation(t *testing.T) {
 
 func TestImagesAndMermaidShareOneViewerRequirement(t *testing.T) {
 	result := mustRenderSource(t, imageViewerFrontmatter+"![Details](dashboard.png \"Dashboard\")\n\n```mermaid\nflowchart LR\n A --> B\n```\n")
-	count := 0
-	for _, requirement := range result.projectedHTMLRequirements().List() {
-		if requirement.ID == "margo.media-viewer" {
-			count++
+	counts := make(map[string]int)
+	for _, req := range result.projectedHTMLRequirements().List() {
+		if !strings.HasPrefix(req.ID, "margo.media-viewer") {
+			continue
+		}
+		counts[req.ID]++
+		response := httptest.NewRecorder()
+		HTMLAssetHandler().ServeHTTP(response, httptest.NewRequest(http.MethodGet, req.LocalURL, nil))
+		if response.Code != http.StatusOK || !bytes.Equal(response.Body.Bytes(), req.Inline.Content) {
+			t.Fatalf("%s differs between served and inline output", req.ID)
+		}
+		if err := req.Inline.validate(); err != nil {
+			t.Fatal(err)
 		}
 	}
-	if count != 1 {
-		t.Fatalf("shared viewer requirement count = %d, want 1", count)
+	if counts["margo.media-viewer"] != 1 || counts["margo.media-viewer.styles"] != 1 {
+		t.Fatalf("expected one viewer script and stylesheet, got %v", counts)
 	}
 }

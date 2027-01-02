@@ -1,6 +1,7 @@
 package margo
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"embed"
 	"encoding/hex"
@@ -9,6 +10,7 @@ import (
 	"net/http"
 	"path"
 	"strings"
+	"time"
 
 	goshtosoassets "github.com/araihu/goshtoso/assets"
 	margoassets "github.com/araihu/margo/assets"
@@ -49,6 +51,12 @@ func EmbeddedAsset(name string) (AssetRef, error) {
 	data, err := fs.ReadFile(embeddedAssets, path.Join("assets", name))
 	if err != nil {
 		return AssetRef{}, fmt.Errorf("margo: embedded asset %q: %w", name, err)
+	}
+	if name == "media-viewer.css" || name == "media-viewer.js" {
+		data, err = mediaViewerAsset(name, data)
+		if err != nil {
+			return AssetRef{}, err
+		}
 	}
 	hash := sha256.Sum256(data)
 	return AssetRef{
@@ -127,6 +135,16 @@ func HTMLAssetHandler() http.Handler {
 	}
 	fileServer := http.StripPrefix("/margo-assets/", http.FileServer(http.FS(assetFS)))
 	return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		if name := strings.TrimPrefix(request.URL.Path, "/margo-assets/"); name == "media-viewer.js" || name == "media-viewer.css" {
+			asset, err := EmbeddedAsset(name)
+			if err != nil {
+				http.Error(writer, "Unavailable asset", http.StatusInternalServerError)
+				return
+			}
+			writer.Header().Set("Content-Type", asset.MediaType+"; charset=utf-8")
+			http.ServeContent(writer, request, name, time.Time{}, bytes.NewReader(asset.Content))
+			return
+		}
 		if strings.HasPrefix(request.URL.Path, "/margo-assets/katex/") {
 			http.StripPrefix("/margo-assets", margoassets.MuambaHTTPHandler()).ServeHTTP(writer, request)
 			return

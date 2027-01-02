@@ -189,11 +189,11 @@ func buildRenderPlan(source Source, normalized sourceNormalization, registry ext
 			return renderPlan{}, &DiagnosticError{Diagnostics: []Diagnostic{*missing}}
 		}
 		if hasImageViewer {
-			viewer, err := mediaViewerRequirement()
+			viewer, err := mediaViewerRequirements()
 			if err != nil {
 				return renderPlan{}, err
 			}
-			requirementCandidates = append(requirementCandidates, viewer)
+			requirementCandidates = append(requirementCandidates, viewer...)
 		}
 		if hasTable {
 			coreWithTable, err := coreHTMLRequirements(true, false)

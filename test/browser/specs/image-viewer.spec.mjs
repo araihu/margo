@@ -85,6 +85,9 @@ themes:
   execFileSync(binary, ["site", path.join(workspace, "site.yaml"), "--output-dir", path.join(workspace, "site")]);
   fs.writeFileSync(path.join(workspace, "docs/standalone.md"), article.replace('![Unavailable screenshot](missing.png "Missing image")', ""));
   execFileSync(binary, ["html", path.join(workspace, "docs/standalone.md"), "--output", path.join(workspace, "inline.html")]);
+  const mixed = '---\nmargo:\n  imageViewer: true\n---\n# Dashboard\n\n![Health](dashboard.png "Health")\n\n```mermaid\nflowchart LR\nA --> B\n```\n';
+  fs.writeFileSync(path.join(workspace, "docs/mixed.md"), mixed);
+  execFileSync(binary, ["html", path.join(workspace, "docs/mixed.md"), "--output", path.join(workspace, "mixed.html")]);
   const longArticle = fs.readFileSync(path.join(workspace, "docs/standalone.md"), "utf8").replace('"Platform dashboard"', `"${longCaption}"`);
   fs.writeFileSync(path.join(workspace, "docs/long-caption.md"), longArticle);
   execFileSync(binary, ["html", path.join(workspace, "docs/long-caption.md"), "--output", path.join(workspace, "long-caption.html")]);
@@ -214,7 +217,13 @@ test("@image-viewer native fullscreen keeps alt text and caption and returns foc
 
 test("@image-viewer HTMX loads from a plain page, survives history and initializes once", async ({page}) => {
   await routeArtifacts(page);
+  const requests = [];
+  page.on("request", request => {
+    if (/\/media-viewer\.(css|js)$/.test(request.url())) requests.push(path.basename(request.url()));
+  });
   await page.goto(origin);
+  expect(requests).toEqual([]);
+  expect(await page.evaluate(() => typeof window.margoMediaViewer)).toBe("undefined");
   await page.evaluate(() => { window.imageViewerNavigationMarker = 1; });
   await page.locator("#main-content").getByRole("link", {name: "Dashboard", exact: true}).click();
   await expect(page.locator(".margo-viewer__controls")).toHaveCount(2);
@@ -227,6 +236,7 @@ test("@image-viewer HTMX loads from a plain page, survives history and initializ
   expect(await page.evaluate(() => document.documentElement.style.overflow)).toBe("");
   await page.goForward();
   await expect(page.locator(".margo-viewer__controls")).toHaveCount(2);
+  expect(requests.sort()).toEqual(["media-viewer.css", "media-viewer.js"]);
   await figure(page).getByRole("button", {name: "Zoom in", exact: true}).click();
   await expect(figure(page).locator("output")).toHaveText("125%");
 });
@@ -313,11 +323,11 @@ test("@image-viewer expanded pinch shares zoom controls, preserves the focal poi
   const fresh = [{id: 3, x: center.x, y: center.y}];
   await session.send("Input.dispatchTouchEvent", {type: "touchStart", touchPoints: fresh});
   await moveTouches(page, session, fresh, [{id: 3, x: center.x - 25, y: center.y - 25}]);
-  // A fresh contact pans independently after cancellation; it has no stale anchor.
-  await session.send("Input.dispatchTouchEvent", {type: "touchEnd", touchPoints: []});
+  // Measure the fresh drag before lifting the finger starts inertial scrolling.
   const restarted = await canvas(page).evaluate((el) => [el.scrollLeft, el.scrollTop]);
   expect(restarted[0] - canceled[0]).toBeCloseTo(25, 0);
   expect(restarted[1] - canceled[1]).toBeCloseTo(25, 0);
+  await session.send("Input.dispatchTouchEvent", {type: "touchEnd", touchPoints: []});
   expect(await page.evaluate(() => visualViewport.scale)).toBeCloseTo(pageScale, 4);
   await page.getByRole("button", {name: "Close expanded view", exact: true}).tap();
   await expect(figure(page).locator("output")).toHaveText("100%");
@@ -477,3 +487,48 @@ for (const scenario of [{width: 320, height: 568, scale: 2}, {width: 390, height
     await context.close();
   });
 }
+
+test("@image-viewer rotation keeps the same point centered while zoomed", async ({browser}) => {
+  const context = await browser.newContext({viewport: {width: 390, height: 844}, isMobile: true, hasTouch: true});
+  try {
+    const page = await context.newPage();
+    await open(page);
+    await figure(page).getByRole("button", {name: "Expand", exact: true}).tap();
+    await figure(page).getByRole("button", {name: "Actual size", exact: true}).tap();
+    const viewport = canvas(page);
+    const center = () => viewport.evaluate(el => {
+      const image = el.querySelector("img").getBoundingClientRect();
+      const box = el.getBoundingClientRect();
+      return [(box.x + box.width / 2 - image.x) / image.width, (box.y + box.height / 2 - image.y) / image.height];
+    });
+    await viewport.evaluate(async el => {
+      el.scrollTo(1710, 1020);
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    });
+    const before = await center();
+    await page.setViewportSize({width: 844, height: 390});
+    await expect.poll(async () => (await viewport.boundingBox()).width).toBeGreaterThan(700);
+    await expect.poll(async () => (await center()).every((v, i) => Math.abs(v - before[i]) < 0.003)).toBe(true);
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await expect(viewport.locator("img")).toHaveCSS("width", "4800px");
+  } finally {
+    await context.close();
+  }
+});
+
+test("@image-viewer standalone images and Mermaid share one optional runtime", async ({page}) => {
+  const errors = [];
+  page.on("pageerror", error => errors.push(error.message));
+  await routeArtifacts(page);
+  await page.goto(origin + "/mixed.html");
+  await expect(page.locator("gs-media-viewer")).toHaveCount(2);
+  await expect(page.locator("gs-media-viewport > svg")).toHaveCount(1);
+  await expect(page.locator("gs-media-viewport > img")).toHaveCount(1);
+  await expect(page.locator('script[data-margo-requirement="margo.media-viewer"]')).toHaveCount(1);
+  await expect(page.locator('style[data-margo-requirement="margo.media-viewer.styles"]')).toHaveCount(1);
+  await page.evaluate(() => window.margoMediaViewer.initialize());
+  await figure(page).getByRole("button", {name: "Zoom in", exact: true}).click();
+  await expect(figure(page).locator("output")).toHaveText("125%");
+  await expect(page.locator("figure.margo-mermaid output")).toHaveText("100%");
+  expect(errors).toEqual([]);
+});
