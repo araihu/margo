@@ -4,7 +4,7 @@ go 1.27.3
 
 require (
 	github.com/a-h/templ v0.3.1118
-	github.com/araihu/goshtoso v0.6.6-0.20261231152803-1ce8a050ae55
+	github.com/araihu/goshtoso v0.6.6
 	github.com/araihu/goshtoso-app-shells v0.1.9
 	github.com/araihu/goshtoso-charts v0.0.5
 	github.com/chromedp/cdproto v0.0.0-20250724212937-08a3db8b4327

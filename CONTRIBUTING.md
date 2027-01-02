@@ -56,7 +56,7 @@ document the compatibility boundary and update the relevant version pin.
 
 ## Goshtoso compatibility
 
-Margo uses Goshtoso `v0.6.6-0.20261231152803-1ce8a050ae55` (HTMX 4 and Alpine.js 3.17.2) with App Shells
+Margo uses Goshtoso `v0.6.6` (HTMX 4 and Alpine.js 3.17.2) with App Shells
 `v0.1.9`, which supplies the compatible documentation-shell navigation runtime. The older App Shells v0.1.8 release
 still uses HTMX 2 events. Upgrade these dependencies together. Margo listeners
 use colon-separated HTMX events, request context in `detail.ctx`, and settle
